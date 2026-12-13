@@ -16,10 +16,6 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.view.WindowManager
-import androidx.core.content.ContextCompat
-import com.google.mlkit.vision.common.InputImage
-import com.google.mlkit.vision.text.TextRecognition
-import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 
 /** One frame only. Bitmap, OCR, and results remain on device; no image files or network calls. */
 class CaptureService : Service() {
@@ -31,15 +27,23 @@ class CaptureService : Service() {
     private var projection: MediaProjection? = null
     private var display: VirtualDisplay? = null
     private var reader: ImageReader? = null
+    private var checkId = 0L
     private var completed = false
     private var stopping = false
 
     override fun onBind(intent: Intent?): IBinder? = null
     @Suppress("DEPRECATION")
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (checkId != 0L) return START_NOT_STICKY
+        checkId = AnalysisSession.begin()
         val notification = NotificationSupport.make(this, "ClariFi screen check", "Reading visible text once, on device")
-        if (Build.VERSION.SDK_INT >= 34) startForeground(103, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
-        else startForeground(103, notification)
+        try {
+            if (Build.VERSION.SDK_INT >= 34) startForeground(103, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
+            else startForeground(103, notification)
+        } catch (_: RuntimeException) {
+            finishError("Android couldn't start screen sharing. Try choosing a screenshot in ClariFi.")
+            return START_NOT_STICKY
+        }
         val resultCode = intent?.getIntExtra(RESULT_CODE, Activity.RESULT_CANCELED) ?: Activity.RESULT_CANCELED
         val data: Intent? = if (Build.VERSION.SDK_INT >= 33) intent?.getParcelableExtra(RESULT_DATA, Intent::class.java)
             else intent?.getParcelableExtra(RESULT_DATA)
@@ -72,15 +76,16 @@ class CaptureService : Service() {
             reader = ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 2)
             reader!!.setOnImageAvailableListener({ source ->
                 if (completed || stopping) return@setOnImageAvailableListener
-                val image = source.acquireLatestImage() ?: return@setOnImageAvailableListener
+                val image = try { source.acquireLatestImage() } catch (_: IllegalStateException) { null }
+                    ?: return@setOnImageAvailableListener
                 val cropped = try {
                     val plane = image.planes[0]
                     val paddedWidth = width + (plane.rowStride - plane.pixelStride * width) / plane.pixelStride
                     val raw = Bitmap.createBitmap(paddedWidth, height, Bitmap.Config.ARGB_8888)
                     raw.copyPixelsFromBuffer(plane.buffer)
-                    val result = Bitmap.createBitmap(raw, 0, 0, width, height)
-                    raw.recycle()
-                    result
+                    if (paddedWidth == width) raw
+                    else try { Bitmap.createBitmap(raw, 0, 0, width, height) }
+                    finally { raw.recycle() }
                 } catch (_: Exception) { null }
                 finally { image.close() }
                 if (cropped != null) { completed = true; recognize(cropped) }
@@ -95,35 +100,25 @@ class CaptureService : Service() {
     private fun recognize(bitmap: Bitmap) {
         // Projection ends immediately after frame acquisition; OCR is independent of capture.
         releaseCapture()
-        val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
-        try {
-            recognizer.process(InputImage.fromBitmap(bitmap, 0))
-                .addOnSuccessListener { text ->
-                    val content = text.text
-                    AnalysisSession.latest = EvidenceEngine.analyze(content, "text read from your screen on this device")
-                    publish()
-                }
-                .addOnFailureListener { finishError("On-device text recognition failed. Try again.") }
-                .addOnCompleteListener { bitmap.recycle(); recognizer.close() }
-        } catch (_: Exception) {
-            bitmap.recycle(); recognizer.close(); finishError("ClariFi couldn't analyze this screen. Try again.")
-        }
+        handler.postDelayed({ finishError("Reading took too long. Try a screenshot or paste the caption.") }, 15_000)
+        OnDeviceReader.recognize(bitmap, "Screen check", ::publish)
     }
-    private fun finishError(message: String) {
-        if (stopping) return
-        AnalysisSession.latest = EvidenceEngine.failure(message)
-        publish()
-    }
-    private fun publish() {
+
+    private fun finishError(message: String) = publish(EvidenceEngine.failure(message))
+
+    private fun publish(result: EvidenceEngine.Result) {
         if (stopping) return
         stopping = true
         releaseCapture()
+        val current = AnalysisSession.finish(checkId, result)
         if (BubbleSettings.isEnabled(this) && android.provider.Settings.canDrawOverlays(this)) {
-            startService(Intent(this, OverlayService::class.java).setAction(OverlayService.RESULT))
+            val action = if (current) OverlayService.RESULT else OverlayService.SHOW
+            startService(Intent(this, OverlayService::class.java).setAction(action))
         }
         stopSelf()
     }
     private fun releaseCapture() {
+        handler.removeCallbacksAndMessages(null)
         display?.release(); display = null
         reader?.close(); reader = null
         if (projection != null) {

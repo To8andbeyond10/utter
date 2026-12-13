@@ -1,81 +1,53 @@
-# ClariFi · Android first development milestone
+# ClariFi for Android
 
-**Status:** Source implementation and JVM detector smoke tests complete. **Device APK build and on-device acceptance testing are not complete** (this environment has no Android SDK/Gradle or connected signing credentials).
+ClariFi looks for AI disclosures in English text. Start with a caption or choose a saved screenshot. The floating monocle is optional. No text match can authenticate an image, a video, a creator or a platform label.
 
-This package is designed to be **copied into the root of** [`To8andbeyond10/utter`](https://github.com/To8andbeyond10/utter). It does not replace or modify `extension/`, `site/`, or `brand/`.
+## What changed since the first Milestone 2 build
 
-## Milestone 1 scope
+- The home screen puts screenshot selection and pasted text first. Android shares containing plain text still work. Results appear above the controls with a source and Clear button.
+- A single picker selection goes through the same on-device ML Kit reader as an approved live check. The decoder limits image dimensions. A very tall screenshot can lose fine detail, so crop to the post if needed.
+- The latest request owns the result. A delayed response cannot replace a newer check or repopulate a cleared result. Only the current findings are kept in memory, without the previous raw excerpt.
+- The detector skips HTTP(S) and www links, gives link-only shares their own state and recognizes more questions, denials, wrapped captions and typographic punctuation. It counts a label and its embedded AI phrase once. The limit is 12,000 characters per check.
+- The overlay retains edge docking, drag to hide and the ten transparent PNGs from `brand/mascot-opacity/`. Its actions stack at narrow widths or high font scales. A cancelled drag does not turn the button off.
 
-- Native Kotlin/Jetpack Compose dashboard with ClariFi's purple glass visual language, ambient lighting and mascot reuse.
-- User-enabled, draggable `TYPE_APPLICATION_OVERLAY` monocle button. Translucency control 30–100% opacity.
-- A **new MediaProjection system permission prompt for each tap**; no Accessibility Service, no hidden screen scraping, no continuous capture.
-- One captured frame processed with **on-device ML Kit OCR**, with a floating evidence breakdown card.
-- Android `ACTION_SEND` (`text/plain`) Share to ClariFi and manual caption entry.
-- Re-implemented text evidence ladder preserving the extension's semantics, plus safeguards against treating OCR text as authenticated platform labels.
-- In-memory results and images; no backend endpoint, account, analytics SDK, screenshot upload, or screenshot retention.
-- GitHub Actions compile/test workflow and JVM detection tests.
+## Build and verification
 
-### The existing mascot
-
-This project deliberately **does not redraw or replace** the original gentleman-with-monocle mascot. When this folder is inside the existing `utter` repository, the Android Gradle source set reads the actual image at `brand/clarifi-mascot.png`. The UI will use that image; a simple vector fallback is only displayed if the source files are built standalone without the brand folder.
-
-## Import into the existing GitHub project
-
-1. Unzip the package. Copy `android/` into the existing `utter` repository root (alongside `extension/`, `site/`, and `brand/`).
-2. Copy `.github/workflows/clarifi-android.yml` into the repo's `.github/workflows/` folder.
-3. Commit those additions on a new feature branch, for example `feat/android-milestone-1`. The connected GitHub integration returned HTTP **403** for creating the branch, so this packaging does not claim the changes are already pushed.
-4. Open **`android/`** in Android Studio with Android SDK **36** and JDK **17** installed. Let Gradle sync. Run `:app:testDebugUnitTest` and `:app:assembleDebug`.
-5. Install `android/app/build/outputs/apk/debug/app-debug.apk` on an Android phone or emulator. Android Studio's **Run** can also install directly.
-6. When committed, the included GitHub Actions workflow creates a downloadable debug APK artifact; **this is not a signed Play Store `.aab`**.
-
-From a terminal with Gradle 8.13 installed:
+Open the repository's `android/` directory in Android Studio. Keep the adjacent `brand/` directory. The project uses SDK 36, JDK 17 and Gradle 8.13. It supports Android API 26 and newer.
 
 ```sh
 cd android
 gradle --no-daemon testDebugUnitTest assembleDebug
 ```
 
-### Acceptance walkthrough on an Android phone
+The debug APK is written to `app/build/outputs/apk/debug/app-debug.apk`. The current workflow in `.github/workflows/clarifi-android.yml` still uses the original Milestone 1 artifact name. The checked-in debug signing identity is public. Keep it out of release builds. Never distribute a debug build as a Play release.
 
-1. Open ClariFi and grant *Display over other apps* after tapping **Enable floating button**. Grant notifications if prompted.
-2. Confirm the purple mascot bubble appears above another app. Drag it, adjust transparency in ClariFi, then confirm the adjustment takes effect.
-3. In TikTok, Instagram, or another app, tap the floating bubble. Accept the **system** screen-capture dialog (choose the intended screen/app). Wait for the evidence card.
-4. Verify `#aiart` yields **Weak**, three distinct AI hashtags yield **Moderate**, and an explicit `made with Midjourney` disclosure yields **Strong** ("The text says it's AI-made").
-5. Verify `NOT made with AI` does **not** trigger a Strong claim, and screenshot `AI info` is **not** considered Verified.
-6. Share text from another app to **ClariFi** and verify its evidence breakdown appears without overlay permission.
-7. Deny capture consent and verify capture cancels and bubble returns. Stop the bubble in ClariFi; verify the overlay disappears.
-8. Test on Android 14, 15 and 16: different OS versions may render capture consent and protected content differently.
+For an SDK-independent matcher check, from the repository root with a JDK installed, run the following in a POSIX shell.
 
-## Milestone 2, batch 1 (bubble motion and evidence panel)
-
-- The bubble glides to the nearest screen edge after a drag (with fling momentum), stays clear of the status bar, nav bar and cutouts, and remembers its edge and height across restarts and rotation.
-- Dragging shows a ✕ target at the bottom; dropping the bubble there hides it and turns the floating button off.
-- Tap feedback (press scale, haptics); no always-on pulse animation, and animations are skipped when Android's animations are turned off.
-- The result card opens next to the bubble, closes on an outside tap, and offers Check again / Details / Close.
-- Wording describes what the text says, never whether the media is AI-made. Failed captures show "Couldn't check this screen" with the reason, and screens with no readable text say so instead of showing "No signal".
-- Each finding names its kind (disclosure, hashtags, mention, label-like text) and quotes the matched text; the card states its source and how many words were read on device.
-
-## Known limitations and next milestone
-
-- This is a **text evidence** analyzer: it does **not** detect unlabeled synthetic images/videos, deepfakes, image provenance, or actual creator identities. The original browser extension's DOM-confirmed labels are **not** automatically available from a screenshot.
-- Screens with secure windows or protected content may not be capturable. The OS may block overlays in security-sensitive screens.
-- Foreground-service declarations (`specialUse`, `mediaProjection`), overlay permission, screenshot consent, data safety/privacy details, and Play Console requirements require a formal review and device test before publishing.
-- Need accessibility/responsiveness QA (TalkBack, text scaling, dynamic color, touch sizes), battery lifecycle/resilience testing, Play integrity/signing, and instrumentation tests.
-- Milestone 2: native test instrumentation, robust overlay lifecycle, user education/privacy screens, screenshots/art direction polish, and an evidence provenance/real media detector design—not unsupported confidence claims.
-
-## Architecture
-
-```text
-android/app/src/main/java/com/clarifi/mobile/
-  MainActivity.kt          Compose glass dashboard, share receiver, controls
-  OverlayService.kt        draggable, opt-in transparent bubble + evidence card
-  CaptureActivity.kt       one-time system MediaProjection consent
-  CaptureService.kt        temporary foreground capture + on-device OCR
-  EvidenceEngine.kt        explainable, conservative text-signal ranking
-  BubbleSettings.kt        local preferences for bubble state/opacity
-  NotificationSupport.kt   foreground service notifications
+```sh
+classes=$(mktemp -d)
+javac -d "$classes" android/app/src/main/java/com/clarifi/mobile/TextSignals.java android/app/src/test/java/com/clarifi/mobile/CaptionChecks.java
+java -cp "$classes" com.clarifi.mobile.CaptionChecks
 ```
 
-## Safety & user trust
+This checks matching only. The Gradle suite also checks ranking, source handling, empty input, errors, late callbacks and clearing.
 
-The app requests no contacts, storage/media library, microphone, camera, or Accessibility permissions. Captured bitmaps are transient; text processing uses bundled on-device OCR and plain Kotlin rules. MediaProjection consent occurs for each capture. **Never describe this milestone as determining whether a particular picture or video was AI-generated.**
+## Phone acceptance checks
+
+| Action | Expected behavior |
+| --- | --- |
+| With the button off, cancel screenshot selection, then choose a local screenshot showing “Made with Sora 2”. | Cancellation leaves the previous state alone. The new result says Selected screenshot and quotes the disclosure. No overlay access is needed. |
+| Paste “This wasn’t made with AI” or “Was this made with AI”. | Neither is treated as a direct disclosure. |
+| Share a URL with #AIArt in the path. Then share “#AIArt #Sora #Midjourney” as text. | The link gets guidance instead of a score. The three tags give a moderate text signal. |
+| Share identical text twice, rotate, clear the result, and return from another app. | The latest check is shown once. A cleared result stays gone. |
+| Start reading a screenshot, then clear it or submit another caption. | The old result cannot reappear when recognition completes. |
+| Enable the button. Drag it to each edge, change visibility from 10% to 100%, rotate, then drop on ✕. | The full circle stays tappable, remembers its dock and switches off when dismissed. |
+| Cancel a screen check, then approve another. Test protected or blank content. | Every live check requires fresh system approval. Cancellation leaves the button available. Missing text and capture errors do not imply human authorship. |
+| Test big fonts, TalkBack and landscape on Android 14–16. | All panel actions are reachable. Details shows the correct result. Check again requests fresh approval. |
+
+## Privacy and remaining limits
+
+The app requests no broad photo-library permission. Screen capture uses a one-time MediaProjection session. ClariFi does not upload the selected image or store a copy. Clearing an analysis removes the result from the app. It has no effect on the original image, clipboard, or source app.
+
+These rules cannot reliably distinguish a caption from a comment, a quotation or an unrelated post in the same frame. Negation, ambiguous tool names, OCR errors and non-English text still need human review. A screenshot of a platform label only shows the wording.
+
+Before public release, validate the merged manifest and dependency behavior, consent flow, foreground-service declarations, privacy disclosures, signing, accessibility and battery impact on real devices.
