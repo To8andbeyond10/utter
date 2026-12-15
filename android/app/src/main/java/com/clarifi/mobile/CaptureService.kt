@@ -36,7 +36,7 @@ class CaptureService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (checkId != 0L) return START_NOT_STICKY
         checkId = AnalysisSession.begin()
-        val notification = NotificationSupport.make(this, "ClariFi screen check", "Reading visible text once, on device")
+        val notification = NotificationSupport.make(this, "ClariFi screen check", "Checking one frame, on device")
         try {
             if (Build.VERSION.SDK_INT >= 34) startForeground(103, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION)
             else startForeground(103, notification)
@@ -100,8 +100,8 @@ class CaptureService : Service() {
     private fun recognize(bitmap: Bitmap) {
         // Projection ends immediately after frame acquisition; OCR is independent of capture.
         releaseCapture()
-        handler.postDelayed({ finishError("Reading took too long. Try a screenshot or paste the caption.") }, 15_000)
-        OnDeviceReader.recognize(bitmap, "Screen check", ::publish)
+        handler.postDelayed({ finishError("Reading took too long. Try a screenshot or paste the caption.") }, 35_000)
+        OnDeviceReader.checkScreen(applicationContext, bitmap, ::publish)
     }
 
     private fun finishError(message: String) = publish(EvidenceEngine.failure(message))

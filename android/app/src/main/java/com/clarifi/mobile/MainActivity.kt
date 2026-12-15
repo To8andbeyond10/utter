@@ -51,7 +51,7 @@ class MainActivity : ComponentActivity() {
     private val bubbleEnabled get() = OverlayService.attached && hasPermission
     private var pendingStart = false
     private val pickImage = registerForActivityResult(PickVisualMedia()) { uri ->
-        if (uri != null) OnDeviceReader.readSelection(applicationContext.contentResolver, uri)
+        if (uri != null) OnDeviceReader.readSelection(applicationContext, uri)
     }
 
     private val notificationPrompt = registerForActivityResult(ActivityResultContracts.RequestPermission()) { startBubble() }
@@ -62,7 +62,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             MaterialTheme(colorScheme = darkColorScheme(primary = Lavender, surface = Surface)) {
                 ClariFiHome(
-                    onPick = { pickImage.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly)) },
+                    onPick = { pickImage.launch(PickVisualMediaRequest(PickVisualMedia.ImageAndVideo)) },
                     permissionGranted = hasPermission,
                     running = bubbleEnabled,
                     onToggle = { if (bubbleEnabled) stopBubble() else requestBubble() },
@@ -173,12 +173,20 @@ private fun ClariFiHome(
             if (check != null) {
                 if (check.result == null) {
                     GlassPanel {
-                        Text("Reading text on this device…", color = Light, fontSize = 16.sp,
+                        Text("Inspecting on this device…", color = Light, fontSize = 16.sp,
                             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
                         Spacer(Modifier.height(16.dp))
                         LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = Lavender)
                     }
                 } else {
+                    check.result.media?.let { media ->
+                        GlassPanel {
+                            Text(media.credentials.title, color = Lavender)
+                            Text(media.credentials.detail, color = Light)
+                            Text(media.pixels.title, color = Lavender)
+                            Text(media.pixels.detail, color = Light)
+                        }
+                    }
                     ResultCard(check.result)
                 }
                 Spacer(Modifier.height(16.dp))
@@ -186,7 +194,7 @@ private fun ClariFiHome(
                 Text("Check a post", fontSize = 32.sp, lineHeight = 38.sp,
                     letterSpacing = (-1).sp, fontWeight = FontWeight.Bold, color = Light)
                 Spacer(Modifier.height(6.dp))
-                Text("Look for AI disclosures in captions, labels and hashtags. ClariFi reads words only.",
+                Text("Inspect signed history, visual patterns and text clues separately.",
                     color = Muted, fontSize = 15.sp, lineHeight = 22.sp)
                 Spacer(Modifier.height(20.dp))
             }
@@ -209,10 +217,10 @@ private fun ClariFiHome(
                         drawLine(Night, Offset(arm / 2, center.y), Offset(size.width - arm / 2, center.y), stroke)
                     }
                     Spacer(Modifier.width(12.dp))
-                    Text("Choose a screenshot", fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    Text("Choose image or video", fontSize = 16.sp, fontWeight = FontWeight.Bold)
                 }
                 Spacer(Modifier.height(10.dp))
-                Text("Only the image you select is read. No floating button needed.",
+                Text("Checks stay on this device. Videos are sampled at three points.",
                     color = Muted, fontSize = 13.sp, lineHeight = 18.sp)
                 Spacer(Modifier.height(18.dp))
                 OutlinedTextField(
@@ -243,7 +251,7 @@ private fun ClariFiHome(
                 }
                 Text(if (running) "Tap the monocle to approve a single screen check. Drag to move it or drop it on ✕ to hide it."
                     else if (!permissionGranted) "Turn on Display over other apps to use the monocle while scrolling. Android asks before each screen check."
-                    else "Check visible text while scrolling. You approve each screen capture.",
+                    else "Inspect one frame while scrolling. You approve each screen capture.",
                     color = Muted, fontSize = 14.sp, lineHeight = 20.sp)
                 if (running) {
                     Spacer(Modifier.height(15.dp))

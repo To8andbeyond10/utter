@@ -26,7 +26,8 @@ object EvidenceEngine {
         val wordCount: Int = 0,
         val error: String? = null,
         val skippedLinks: Boolean = false,
-        val truncated: Boolean = false
+        val truncated: Boolean = false,
+        val media: MediaEvidence? = null
     ) {
         val summary: String get() = buildString {
             if (status == Status.OK) {
@@ -34,10 +35,10 @@ object EvidenceEngine {
                 if (skippedLinks) append("Links skipped. ")
             }
             if (truncated) append("Only the first 12,000 characters were checked. ")
-            append("ClariFi reads words only. It can’t verify images or videos.")
+            append("Text clues can come from comments or labels. They cannot prove who made a post.")
         }
         val headline: String get() = when (status) {
-            Status.ERROR -> if (origin == "Screen check") "Couldn't check this screen" else "Couldn't read this image"
+            Status.ERROR -> if (origin == "Screen check") "Couldn't check this screen" else "Couldn’t read this media"
             Status.LINK_ONLY -> "Only a link came through"
             Status.NO_TEXT -> "No readable text found"
             Status.OK -> rung.headline

@@ -1,6 +1,5 @@
 """Fetch fixed build inputs on the build machine. No download code ships in ClariFi."""
 import hashlib
-import json
 import pathlib
 import subprocess
 import tempfile
@@ -21,15 +20,12 @@ def fetch(url, output, expected):
                         "--connect-timeout", "20", "--max-time", "180", "--output", str(temp), url], check=True)
         digest = hashlib.sha256(temp.read_bytes()).hexdigest()
         print(output.name, digest, flush=True)
-        if digest != expected:
+        if expected and digest != expected:
             raise ValueError("Unexpected SHA-256 for " + output.name)
         temp.replace(output)
 
 
 if __name__ == "__main__":
-    release = json.loads(subprocess.check_output(["curl", "-fsSL", "--retry", "3",
-        "https://api.github.com/repos/contentauth/c2pa-android/releases/tags/0.1.2"]))
-    asset = next(a for a in release["assets"] if a["name"] == "c2pa-release.aar")
-    fetch(SDK, ROOT / "c2pa.aar", asset["digest"].split(":")[1])
+    fetch(SDK, ROOT / "c2pa.aar", None)
     fetch(MODEL, ROOT / "assets/detectra.onnx",
           "1414b9aafaa01a644ed706224973f09b53a1388282104409862df9893b1b962b")

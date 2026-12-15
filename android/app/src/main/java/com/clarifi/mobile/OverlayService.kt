@@ -387,18 +387,18 @@ class OverlayService : Service() {
             if (Build.VERSION.SDK_INT >= 28) accessibilityPaneTitle = "ClariFi result"
         }
         val header = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        header.addView(label("CLARIFI  ·  SCREEN TEXT CHECK", 10.5f, Lavender, true).apply { letterSpacing = .12f },
+        header.addView(label("CLARIFI  ·  SCREEN CHECK", 10.5f, Lavender, true).apply { letterSpacing = .12f },
             LinearLayout.LayoutParams(0, -2, 1f))
-        if (result.status == EvidenceEngine.Status.OK) header.addView(chip(result.rung.label, accent))
+        if (result.status == EvidenceEngine.Status.OK) header.addView(chip("Text · " + result.rung.label, accent))
         outer.addView(header)
         outer.addView(space(12))
-        outer.addView(label(result.headline, 21f, accent, true))
+        outer.addView(label(result.media?.pixels?.title ?: result.headline, 21f, accent, true))
         outer.addView(space(6))
-        outer.addView(label(result.meaning, 13.5f, Color.rgb(226, 220, 240), false).apply { setLineSpacing(0f, 1.2f) })
+        outer.addView(label(result.media?.pixels?.detail ?: result.meaning, 13.5f, Color.rgb(226, 220, 240), false).apply { setLineSpacing(0f, 1.2f) })
 
         if (result.evidence.isNotEmpty()) {
             outer.addView(space(16))
-            outer.addView(label("WHAT CLARIFI FOUND", 10f, Muted, true).apply { letterSpacing = .1f })
+            outer.addView(label("TEXT CLUES", 10f, Muted, true).apply { letterSpacing = .1f })
             result.evidence.take(5).forEach { ev ->
                 outer.addView(space(9))
                 outer.addView(evidenceRow(ev))
