@@ -30,6 +30,9 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.roundToInt
@@ -37,6 +40,9 @@ import kotlin.math.roundToInt
 /** Explicit opt-in overlay; it never reads the screen or taps inside another app. */
 class OverlayService : Service() {
     companion object {
+        // Stored preference alone can outlive a service killed by the system.
+        var attached by mutableStateOf(false)
+            private set
         const val START = "clarifi.action.OVERLAY_START"
         const val STOP = "clarifi.action.OVERLAY_STOP"
         const val REFRESH = "clarifi.action.OVERLAY_REFRESH"
@@ -71,13 +77,18 @@ class OverlayService : Service() {
         else startForeground(102, notification)
     }
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (!BubbleSettings.isEnabled(this) || !Settings.canDrawOverlays(this)) {
+            BubbleSettings.setEnabled(this, false)
+            stopSelf()
+            return START_NOT_STICKY
+        }
         when (intent?.action) {
             STOP -> { BubbleSettings.setEnabled(this, false); stopSelf(); return START_NOT_STICKY }
             HIDE -> hideBubble()
             SHOW -> showBubble()
             RESULT -> { showBubble(); showResultPanel() }
             REFRESH -> bubbleImage?.let { applyMascot(it) }
-            else -> if (BubbleSettings.isEnabled(this) && Settings.canDrawOverlays(this)) showBubble() else stopSelf()
+            else -> showBubble()
         }
         return START_NOT_STICKY
     }
@@ -107,7 +118,7 @@ class OverlayService : Service() {
         // The transparent circular mascot is the whole button: no backing shape, no view alpha.
         // Fading comes only from the pre-faded PNG, so the touch target stays the same at every step.
         val view = FrameLayout(this).apply {
-            contentDescription = "ClariFi. Double-tap to check the text on your screen."
+            contentDescription = "ClariFi. Double-tap to inspect one screen frame."
             isClickable = true
             setOnClickListener {
                 it.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
@@ -127,8 +138,13 @@ class OverlayService : Service() {
         placeAtDock(p)
         params = p
         view.setOnTouchListener(DragHandler(view, p))
-        wm.addView(view, p)
+        try { wm.addView(view, p) } catch (_: RuntimeException) {
+            BubbleSettings.setEnabled(this, false)
+            stopSelf()
+            return
+        }
         bubble = view
+        attached = true
         popIn(view)
     }
 
@@ -179,8 +195,8 @@ class OverlayService : Service() {
                             p.x = c.first - size / 2
                             p.y = c.second - size / 2
                         } else {
-                            p.x = (startX + dx.roundToInt()).coerceIn(0, s.width - size)
-                            p.y = (startY + dy.roundToInt()).coerceIn(s.insets.top, s.height - s.insets.bottom - size)
+                            p.x = (startX + dx.roundToInt()).coerceIn(0, maxOf(0, s.width - size))
+                            p.y = (startY + dy.roundToInt()).coerceIn(s.insets.top, maxOf(s.insets.top, s.height - s.insets.bottom - size))
                         }
                         safeUpdate(view, p)
                     }
@@ -194,7 +210,7 @@ class OverlayService : Service() {
                     view.animate().scaleX(1f).scaleY(1f).setDuration(160).start()
                     showDismissZone(false)
                     when {
-                        dragging && overTarget -> dismissFromDrag(view)
+                        dragging && overTarget && e.actionMasked == MotionEvent.ACTION_UP -> dismissFromDrag(view)
                         dragging -> settle(vx, vy)
                         e.actionMasked == MotionEvent.ACTION_UP -> v.performClick()
                     }
@@ -230,7 +246,7 @@ class OverlayService : Service() {
             interpolator = OvershootInterpolator(.8f)
             addUpdateListener {
                 val f = it.animatedValue as Float
-                p.x = (fromX + (endX - fromX) * f).roundToInt().coerceIn(0, s.width - size)
+                p.x = (fromX + (endX - fromX) * f).roundToInt().coerceIn(0, maxOf(0, s.width - size))
                 p.y = (fromY + (endY - fromY) * f.coerceAtMost(1f)).roundToInt()
                 safeUpdate(view, p)
             }
@@ -352,9 +368,11 @@ class OverlayService : Service() {
     private fun showResultPanel() {
         dismissPanel()
         if (!Settings.canDrawOverlays(this)) return
-        val result = AnalysisSession.latest ?: return
+        val check = AnalysisSession.current ?: return
+        val result = check.result ?: return
+        if (result.origin != "Screen check") return
         val s = screen()
-        val width = minOf(s.width - s.insets.left - s.insets.right - dp(24), dp(420))
+        val width = (s.width - s.insets.left - s.insets.right - dp(24)).coerceIn(1, dp(420))
         val accent = when {
             result.status == EvidenceEngine.Status.ERROR -> Coral
             result.status == EvidenceEngine.Status.NO_TEXT -> Muted
@@ -369,18 +387,23 @@ class OverlayService : Service() {
             if (Build.VERSION.SDK_INT >= 28) accessibilityPaneTitle = "ClariFi result"
         }
         val header = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        header.addView(label("CLARIFI  ·  SCREEN TEXT CHECK", 10.5f, Lavender, true).apply { letterSpacing = .12f },
+        header.addView(label("CLARIFI  ·  SCREEN CHECK", 10.5f, Lavender, true).apply { letterSpacing = .12f },
             LinearLayout.LayoutParams(0, -2, 1f))
-        if (result.status == EvidenceEngine.Status.OK) header.addView(chip(result.rung.label, accent))
+        if (result.status == EvidenceEngine.Status.OK) header.addView(chip("Text · " + result.rung.label, accent))
         outer.addView(header)
         outer.addView(space(12))
-        outer.addView(label(result.headline, 21f, accent, true))
+        val visualAccent = when {
+            result.media == null -> accent
+            result.media.samples.any { it.signal == Sample.Signal.HIGH } -> Gold
+            else -> Lavender
+        }
+        outer.addView(label(result.media?.pixels?.title ?: result.headline, 21f, visualAccent, true))
         outer.addView(space(6))
-        outer.addView(label(result.meaning, 13.5f, Color.rgb(226, 220, 240), false).apply { setLineSpacing(0f, 1.2f) })
+        outer.addView(label(result.media?.pixels?.detail ?: result.meaning, 13.5f, Color.rgb(226, 220, 240), false).apply { setLineSpacing(0f, 1.2f) })
 
         if (result.evidence.isNotEmpty()) {
             outer.addView(space(16))
-            outer.addView(label("WHAT CLARIFI FOUND", 10f, Muted, true).apply { letterSpacing = .1f })
+            outer.addView(label("TEXT CLUES", 10f, Muted, true).apply { letterSpacing = .1f })
             result.evidence.take(5).forEach { ev ->
                 outer.addView(space(9))
                 outer.addView(evidenceRow(ev))
@@ -390,27 +413,29 @@ class OverlayService : Service() {
         outer.addView(space(14))
         outer.addView(divider())
         outer.addView(space(10))
-        val source = when (result.status) {
-            EvidenceEngine.Status.OK -> "Source: ${result.origin}  ·  ${result.wordCount} words read, nothing saved or uploaded"
-            EvidenceEngine.Status.NO_TEXT -> "Source: ${result.origin}  ·  nothing saved or uploaded"
-            EvidenceEngine.Status.ERROR -> "Nothing was saved or uploaded."
-        }
-        outer.addView(label(source, 11f, Muted, false))
-        if (result.status != EvidenceEngine.Status.NO_TEXT) {
-            outer.addView(space(4))
-            outer.addView(label("ClariFi reads text only. It can't tell whether an image or video itself is AI-made.",
-                11f, Muted, false))
+        if (result.media != null) {
+            outer.addView(label(if (result.status == EvidenceEngine.Status.ERROR) "Text unavailable" else result.headline, 13f, accent, true))
+            outer.addView(space(5))
+            outer.addView(label("For Content Credentials, open the original file in ClariFi.", 12f, Muted, false))
+        } else {
+            outer.addView(label(result.summary, 12f, Muted, false))
         }
         outer.addView(space(6))
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        row.addView(action("Close", Muted) { dismissPanel() })
-        row.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f))
-        row.addView(action("Details", Lavender) {
-            startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+        val compact = width < dp(350) || resources.configuration.fontScale > 1.15f
+        if (compact) row.orientation = LinearLayout.VERTICAL
+        fun addAction(view: View) {
+            row.addView(view, if (compact) LinearLayout.LayoutParams(-1, -2)
+                else LinearLayout.LayoutParams(0, -2, 1f))
+        }
+        addAction(action("Close", Muted) { dismissPanel() })
+        addAction(action("Details", Lavender) {
+            if (AnalysisSession.current?.id == check.id) {
+                startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+            }
             dismissPanel()
         })
-        row.addView(space(6))
-        row.addView(pill("Check again") { requestCapture() })
+        addAction(pill("Check again") { requestCapture() })
         outer.addView(row)
 
         val scroll = ScrollView(this).apply {
@@ -427,11 +452,18 @@ class OverlayService : Service() {
         val spaceBelow = s.height - s.insets.bottom - (bubbleTop + bubbleSize() + gap) - dp(12)
         val spaceAbove = bubbleTop - gap - s.insets.top - dp(12)
         val below = outer.measuredHeight <= spaceBelow || spaceBelow >= spaceAbove
-        val height = minOf(outer.measuredHeight, maxOf(dp(160), if (below) spaceBelow else spaceAbove))
+        val room = if (below) spaceBelow else spaceAbove
+        val centerPanel = room < dp(200)
+        val available = if (centerPanel) s.height - s.insets.top - s.insets.bottom - dp(16) else room
+        val height = minOf(outer.measuredHeight, maxOf(1, available))
         val p = overlayParams(width, height, touchable = true)
         p.flags = p.flags or WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH
-        p.x = (s.width - width) / 2
-        p.y = if (below) bubbleTop + bubbleSize() + gap else bubbleTop - gap - height
+        p.x = s.insets.left + (s.width - s.insets.left - s.insets.right - width) / 2
+        p.y = when {
+            centerPanel -> s.insets.top + dp(8)
+            below -> bubbleTop + bubbleSize() + gap
+            else -> bubbleTop - gap - height
+        }
         try { wm.addView(scroll, p); panel = scroll } catch (_: Exception) { panel = null; return }
         if (ValueAnimator.areAnimatorsEnabled()) {
             scroll.alpha = 0f
@@ -507,11 +539,10 @@ class OverlayService : Service() {
         setOnClickListener { listener() }
     }
     private fun pill(title: String, listener: () -> Unit) = action(title, Color.WHITE, listener).apply {
-        minHeight = dp(40)
-        setPadding(dp(16), 0, dp(16), 0)
+        setPadding(dp(6), dp(6), dp(6), dp(6))
         background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
             intArrayOf(Color.rgb(157, 122, 255), Color.rgb(94, 57, 215))).apply { cornerRadius = dp(20).toFloat() }
-    }.also { it.layoutParams = LinearLayout.LayoutParams(-2, dp(40)) }
+    }
     private fun divider() = View(this).apply {
         setBackgroundColor(Color.argb(60, 194, 172, 255))
         layoutParams = LinearLayout.LayoutParams(-1, maxOf(1, dp(1) / 2))
@@ -529,6 +560,7 @@ class OverlayService : Service() {
         bubble?.let { try { wm.removeView(it) } catch (_: Exception) {} }
         dismissZone?.let { try { wm.removeView(it) } catch (_: Exception) {} }
         bubble = null
+        attached = false
         bubbleImage = null
         dismissZone = null
         dismissCircle = null
