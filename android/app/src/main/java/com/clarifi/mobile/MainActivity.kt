@@ -90,7 +90,7 @@ class MainActivity : ComponentActivity() {
 
     private fun handleShare(incoming: Intent) {
         if (incoming.action != Intent.ACTION_SEND || incoming.type != "text/plain") return
-        val text = incoming.getCharSequenceExtra(Intent.EXTRA_TEXT).orEmpty()
+        val text = incoming.getCharSequenceExtra(Intent.EXTRA_TEXT) ?: ""
         AnalysisSession.submit(EvidenceEngine.analyze(text.take(EvidenceEngine.MAX_CHARS + 1).toString()))
         // Don't replay an old share on rotation or after the user clears it.
         setIntent(Intent(this, MainActivity::class.java))
