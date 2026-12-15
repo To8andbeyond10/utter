@@ -62,3 +62,20 @@ dependencies {
     debugImplementation("androidx.compose.ui:ui-tooling")
     testImplementation("junit:junit:4.13.2")
 }
+
+// Host-only runtime, never included in the Android package.
+val probeRuntime by configurations.creating
+dependencies { add(probeRuntime.name, "com.microsoft.onnxruntime:onnxruntime:1.23.2") }
+val probeModel by tasks.registering(Exec::class) {
+    dependsOn(prepareInspection)
+    val program = rootProject.file("ModelProbe.java")
+    val graph = inspection.get().file("assets/detectra.onnx").asFile
+    inputs.files(program, graph, probeRuntime)
+    doFirst {
+        (this as Exec).commandLine("java", "-cp", probeRuntime.asPath, program.absolutePath, graph.absolutePath)
+    }
+}
+tasks.withType<Test>().configureEach {
+    dependsOn(probeModel)
+    testLogging { events("passed", "failed", "skipped") }
+}

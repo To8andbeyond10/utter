@@ -20,12 +20,12 @@ def fetch(url, output, expected):
                         "--connect-timeout", "20", "--max-time", "180", "--output", str(temp), url], check=True)
         digest = hashlib.sha256(temp.read_bytes()).hexdigest()
         print(output.name, digest, flush=True)
-        if expected and digest != expected:
+        if digest != expected:
             raise ValueError("Unexpected SHA-256 for " + output.name)
         temp.replace(output)
 
 
 if __name__ == "__main__":
-    fetch(SDK, ROOT / "c2pa.aar", None)
+    fetch(SDK, ROOT / "c2pa.aar", "9474a58da90aed668ff4ddc5f710832a42b23924d414c2d78003767be3f01d47")
     fetch(MODEL, ROOT / "assets/detectra.onnx",
           "1414b9aafaa01a644ed706224973f09b53a1388282104409862df9893b1b962b")

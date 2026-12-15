@@ -118,7 +118,7 @@ class OverlayService : Service() {
         // The transparent circular mascot is the whole button: no backing shape, no view alpha.
         // Fading comes only from the pre-faded PNG, so the touch target stays the same at every step.
         val view = FrameLayout(this).apply {
-            contentDescription = "ClariFi. Double-tap to check the text on your screen."
+            contentDescription = "ClariFi. Double-tap to inspect one screen frame."
             isClickable = true
             setOnClickListener {
                 it.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
@@ -392,7 +392,12 @@ class OverlayService : Service() {
         if (result.status == EvidenceEngine.Status.OK) header.addView(chip("Text · " + result.rung.label, accent))
         outer.addView(header)
         outer.addView(space(12))
-        outer.addView(label(result.media?.pixels?.title ?: result.headline, 21f, accent, true))
+        val visualAccent = when {
+            result.media == null -> accent
+            result.media.samples.any { it.signal == Sample.Signal.HIGH } -> Gold
+            else -> Lavender
+        }
+        outer.addView(label(result.media?.pixels?.title ?: result.headline, 21f, visualAccent, true))
         outer.addView(space(6))
         outer.addView(label(result.media?.pixels?.detail ?: result.meaning, 13.5f, Color.rgb(226, 220, 240), false).apply { setLineSpacing(0f, 1.2f) })
 
@@ -408,7 +413,13 @@ class OverlayService : Service() {
         outer.addView(space(14))
         outer.addView(divider())
         outer.addView(space(10))
-        outer.addView(label(result.summary, 12f, Muted, false))
+        if (result.media != null) {
+            outer.addView(label(if (result.status == EvidenceEngine.Status.ERROR) "Text unavailable" else result.headline, 13f, accent, true))
+            outer.addView(space(5))
+            outer.addView(label("For Content Credentials, open the original file in ClariFi.", 12f, Muted, false))
+        } else {
+            outer.addView(label(result.summary, 12f, Muted, false))
+        }
         outer.addView(space(6))
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         val compact = width < dp(350) || resources.configuration.fontScale > 1.15f

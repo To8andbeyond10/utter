@@ -22,7 +22,7 @@ class VisualReader(private val context: Context) : java.io.Closeable {
         config.setIntraOpNumThreads(2)
         config.setInterOpNumThreads(1)
         return context.assets.openFd("detectra.onnx").use { asset ->
-            asset.createInputStream().use { stream ->
+            java.io.FileInputStream(asset.fileDescriptor).use { stream ->
                 val data = stream.channel.map(FileChannel.MapMode.READ_ONLY, asset.startOffset, asset.length)
                 env.createSession(data, config).also { session = it }
             }

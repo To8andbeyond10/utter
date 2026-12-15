@@ -1,53 +1,44 @@
-# ClariFi for Android
+# ClariFi Android 0.2.0
 
-ClariFi looks for AI disclosures in English text. Start with a caption or choose a saved screenshot. The floating monocle is optional. No text match can authenticate an image, a video, a creator or a platform label.
+ClariFi checks one item at a time. The Android photo picker accepts an image or a video. The floating monocle checks one screen frame after system consent. Pasting or sharing text works independently.
 
-## What changed since the first Milestone 2 build
+## Read the evidence
 
-- The home screen puts screenshot selection and pasted text first. Android shares containing plain text still work. Results appear above the controls with a source and Clear button.
-- A single picker selection goes through the same on-device ML Kit reader as an approved live check. The decoder limits image dimensions. A very tall screenshot can lose fine detail, so crop to the post if needed.
-- The latest request owns the result. A delayed response cannot replace a newer check or repopulate a cleared result. Only the current findings are kept in memory, without the previous raw excerpt.
-- The detector skips HTTP(S) and www links, gives link-only shares their own state and recognizes more questions, denials, wrapped captions and typographic punctuation. It counts a label and its embedded AI phrase once. The limit is 12,000 characters per check.
-- The overlay retains edge docking, drag to hide and the ten transparent PNGs from `brand/mascot-opacity/`. Its actions stack at narrow widths or high font scales. A cancelled drag does not turn the button off.
+| Section | Scope | Limits |
+| --- | --- | --- |
+| Content Credentials | C2PA Android 0.1.2 reads and verifies the active embedded manifest of a selected file. Reports the SDK validation state and recognized creation, AI composite, digital capture or edit declarations. | Android 9+ and seekable supported files up to 256 MB. No online trust list, revocation lookup or remote manifest request. No custom trust anchors ship here. Expect valid signatures with unidentified signers. A signature binds a claim to a file and cannot establish whether a scene is true. |
+| Visual analysis | Detectra v3 runs through ONNX Runtime on the phone. Each image uses a 384 px center crop after scaling the short edge to 440 px and ImageNet normalization. Video requests frames near 15%, 50% and 85% of duration. | The still-image detector samples appearance. It cannot verify a video, speech, face swaps or motion. Frames may repeat. Borders, compression, screen UI, art, recropping or a changed generator may skew results. |
+| Text clues | Bundled ML Kit Latin OCR reads visible words, or the middle frame of a clip. English rules inspect at most 12,000 characters. A shared URL is skipped. | A clue may belong to a comment or another post. A copied label carries no verified provenance. |
 
-## Build and verification
+The model output uses experimental display bands. Sigmoid values of at least 0.90 flag a sample, values at or below 0.10 show no strong pattern, and intermediate values remain inconclusive. These bands have not been calibrated for this app. Samples with a short side below 224 px or a failed read are excluded from the count. No combined authenticity score is computed.
 
-Open the repository's `android/` directory in Android Studio. Keep the adjacent `brand/` directory. The project uses SDK 36, JDK 17 and Gradle 8.13. It supports Android API 26 and newer.
+## Privacy and control
+
+The app requests no broad library access. The merged manifest removes internet and biometric permissions. ClariFi keeps the current summary and matched phrases in memory, with no scan history. Clear discards the result and suppresses late callbacks. It does not delete the source media or necessarily interrupt a decoding operation already in progress. The system picker may obtain a cloud-backed item from the user's media provider.
+
+## Build
+
+Keep the adjacent brand folder. Use JDK 17, Gradle 8.13, Android SDK 36, Python 3 and curl. The build downloads the SDK and model. Device checks do not download model files. Third-party notices are included in the assets.
 
 ```sh
 cd android
 gradle --no-daemon testDebugUnitTest assembleDebug
 ```
 
-The debug APK is written to `app/build/outputs/apk/debug/app-debug.apk`. The current workflow in `.github/workflows/clarifi-android.yml` still uses the original Milestone 1 artifact name. The checked-in debug signing identity is public. Keep it out of release builds. Never distribute a debug build as a Play release.
+The test task includes a desktop ONNX runtime probe that executes the bundled graph on two different synthetic inputs. This verifies graph compatibility on the build host. It does not measure classification accuracy or exercise Android native libraries. The JVM tests cover caption examples, state transitions, report parsing and sample aggregation.
 
-For an SDK-independent matcher check, from the repository root with a JDK installed, run the following in a POSIX shell.
+The repository workflow keeps the original artifact name. Extract app-debug.apk from the successful build of the desired commit. The shared public debug key is for testing only. Use a private signing identity for release.
 
-```sh
-classes=$(mktemp -d)
-javac -d "$classes" android/app/src/main/java/com/clarifi/mobile/TextSignals.java android/app/src/test/java/com/clarifi/mobile/CaptionChecks.java
-java -cp "$classes" com.clarifi.mobile.CaptionChecks
-```
+## Phone acceptance before release
 
-This checks matching only. The Gradle suite also checks ranking, source handling, empty input, errors, late callbacks and clearing.
+1. Check a local photo, an original file with known signed provenance, an altered copy, a screenshot and a file with no credentials. Compare the original against a reference C2PA reader. Test in airplane mode.
+2. Choose a short MP4. Verify the three sample times and midpoint caption. Check an unreadable file, short clip, low-resolution image and large video. Watch for memory pressure on repeated checks.
+3. Check a post on screen and cancel the next prompt. Confirm the monocle returns, validation requires the original file, and closing or clearing cannot resurrect stale content. Drag the monocle to either side, set 10–100% visibility and drop on ✕.
+4. Paste “This wasn’t made with AI”, share a link containing #AIArt, then share three distinct tags. Inspect the text section. Check rotation, large fonts, TalkBack, reduced motion and Android 8 fallback.
+5. Benchmark a labeled set of original photos, artwork, AI images and social reposts by platform. Report false positives, missed detections and inconclusive rates separately. Review dependency licenses, privacy disclosures, foreground-service permissions, ABI compatibility and private release signing before distribution.
 
-## Phone acceptance checks
+## Upstream references
 
-| Action | Expected behavior |
-| --- | --- |
-| With the button off, cancel screenshot selection, then choose a local screenshot showing “Made with Sora 2”. | Cancellation leaves the previous state alone. The new result says Selected screenshot and quotes the disclosure. No overlay access is needed. |
-| Paste “This wasn’t made with AI” or “Was this made with AI”. | Neither is treated as a direct disclosure. |
-| Share a URL with #AIArt in the path. Then share “#AIArt #Sora #Midjourney” as text. | The link gets guidance instead of a score. The three tags give a moderate text signal. |
-| Share identical text twice, rotate, clear the result, and return from another app. | The latest check is shown once. A cleared result stays gone. |
-| Start reading a screenshot, then clear it or submit another caption. | The old result cannot reappear when recognition completes. |
-| Enable the button. Drag it to each edge, change visibility from 10% to 100%, rotate, then drop on ✕. | The full circle stays tappable, remembers its dock and switches off when dismissed. |
-| Cancel a screen check, then approve another. Test protected or blank content. | Every live check requires fresh system approval. Cancellation leaves the button available. Missing text and capture errors do not imply human authorship. |
-| Test big fonts, TalkBack and landscape on Android 14–16. | All panel actions are reachable. Details shows the correct result. Check again requests fresh approval. |
-
-## Privacy and remaining limits
-
-The app requests no broad photo-library permission. Screen capture uses a one-time MediaProjection session. ClariFi does not upload the selected image or store a copy. Clearing an analysis removes the result from the app. It has no effect on the original image, clipboard, or source app.
-
-These rules cannot reliably distinguish a caption from a comment, a quotation or an unrelated post in the same frame. Negation, ambiguous tool names, OCR errors and non-English text still need human review. A screenshot of a platform label only shows the wording.
-
-Before public release, validate the merged manifest and dependency behavior, consent flow, foreground-service declarations, privacy disclosures, signing, accessibility and battery impact on real devices.
+- [C2PA Android](https://github.com/contentauth/c2pa-android/releases/tag/0.1.2)
+- [Detectra model and preprocessing](https://huggingface.co/TensorFold/detectra-v1)
+- [ONNX Runtime](https://github.com/microsoft/onnxruntime/tree/v1.23.2)

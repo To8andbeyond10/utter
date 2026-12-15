@@ -13,6 +13,11 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.*
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -39,6 +44,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import kotlin.math.roundToInt
 
+private val Mint = Color(0xFF91E9D6)
 private val Night = Color(0xFF090815)
 private val Surface = Color(0xFF161329)
 private val Lavender = Color(0xFFBCA8FF)
@@ -158,11 +164,15 @@ private fun ClariFiHome(
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()
             .verticalScroll(scroll).padding(horizontal = 20.dp, vertical = 18.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                MascotImage(10, "ClariFi mascot", Modifier.size(44.dp))
+                Monocle(54, check != null && check.result == null)
                 Spacer(Modifier.width(10.dp))
                 Text("ClariFi", color = Light, fontWeight = FontWeight.Bold, fontSize = 23.sp, letterSpacing = (-.7).sp)
                 Spacer(Modifier.weight(1f))
-                if (check != null) {
+                if (check == null) {
+                    Text("On device", color = Mint, fontSize = 12.sp, modifier = Modifier
+                        .clip(RoundedCornerShape(24.dp)).background(Mint.copy(alpha = .09f))
+                        .padding(horizontal = 12.dp, vertical = 7.dp))
+                } else {
                     TextButton(onClick = {
                         manualInput = ""
                         AnalysisSession.clear()
@@ -179,22 +189,20 @@ private fun ClariFiHome(
                         LinearProgressIndicator(modifier = Modifier.fillMaxWidth(), color = Lavender)
                     }
                 } else {
-                    check.result.media?.let { media ->
-                        GlassPanel {
-                            Text(media.credentials.title, color = Lavender)
-                            Text(media.credentials.detail, color = Light)
-                            Text(media.pixels.title, color = Lavender)
-                            Text(media.pixels.detail, color = Light)
+                    key(check.id) {
+                        check.result.media?.let { media ->
+                            MediaCard(media, check.result.origin)
+                            Spacer(Modifier.height(14.dp))
                         }
+                        ResultCard(check.result)
                     }
-                    ResultCard(check.result)
                 }
                 Spacer(Modifier.height(16.dp))
             } else {
-                Text("Check a post", fontSize = 32.sp, lineHeight = 38.sp,
+                Text("Check a post", fontSize = 36.sp, lineHeight = 42.sp,
                     letterSpacing = (-1).sp, fontWeight = FontWeight.Bold, color = Light)
                 Spacer(Modifier.height(6.dp))
-                Text("Inspect signed history, visual patterns and text clues separately.",
+                Text("See what the file, the pixels and the caption each tell you.",
                     color = Muted, fontSize = 15.sp, lineHeight = 22.sp)
                 Spacer(Modifier.height(20.dp))
             }
@@ -220,7 +228,7 @@ private fun ClariFiHome(
                     Text("Choose image or video", fontSize = 16.sp, fontWeight = FontWeight.Bold)
                 }
                 Spacer(Modifier.height(10.dp))
-                Text("Checks stay on this device. Videos are sampled at three points.",
+                Text("Choose the original file for signed history. Screenshots show only what’s visible. Videos use three samples.",
                     color = Muted, fontSize = 13.sp, lineHeight = 18.sp)
                 Spacer(Modifier.height(18.dp))
                 OutlinedTextField(
@@ -275,7 +283,7 @@ private fun ClariFiHome(
                 }
             }
             Spacer(Modifier.height(20.dp))
-            Text("Checks run on your device. ClariFi keeps no history.", color = Muted,
+            Text("On-device checks  ·  No upload or scan history", color = Muted,
                 fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
         }
     }
@@ -284,7 +292,7 @@ private fun ClariFiHome(
 @Composable
 private fun GlassPanel(content: @Composable ColumnScope.() -> Unit) {
     val shape = RoundedCornerShape(24.dp)
-    Column(Modifier.fillMaxWidth().clip(shape)
+    Column(Modifier.fillMaxWidth().animateContentSize().clip(shape)
         .background(Brush.linearGradient(listOf(Color(0xEE23203B), Color(0xE617152C))))
         .border(1.dp, Brush.linearGradient(listOf(Color(0x885D4F83), Color(0x22564E74))), shape)
         .padding(19.dp), content = content)
@@ -301,7 +309,7 @@ private fun ResultCard(result: EvidenceEngine.Result) {
     }
     GlassPanel {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(result.origin, fontSize = 14.sp, color = Lavender, fontWeight = FontWeight.SemiBold,
+            Text(if (result.media == null) result.origin else "Text clues", fontSize = 14.sp, color = Lavender, fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.weight(1f))
             if (result.status == EvidenceEngine.Status.OK) {
                 Text(result.rung.label.uppercase(), color = accent, fontSize = 10.sp, fontWeight = FontWeight.Bold,
@@ -312,7 +320,7 @@ private fun ResultCard(result: EvidenceEngine.Result) {
             }
         }
         Spacer(Modifier.height(10.dp))
-        Text(result.headline, modifier = Modifier.semantics { heading(); liveRegion = LiveRegionMode.Polite }, color = accent, fontWeight = FontWeight.Bold, fontSize = 23.sp, lineHeight = 28.sp)
+        Text(if (result.status == EvidenceEngine.Status.ERROR && result.media != null) "Text unavailable" else result.headline, modifier = Modifier.semantics { heading(); liveRegion = LiveRegionMode.Polite }, color = accent, fontWeight = FontWeight.Bold, fontSize = 23.sp, lineHeight = 28.sp)
         Spacer(Modifier.height(6.dp))
         Text(result.meaning, color = Light, fontSize = 13.sp, lineHeight = 19.sp)
         if (result.evidence.isNotEmpty()) {
@@ -337,4 +345,69 @@ private fun MascotImage(level: Int, description: String, modifier: Modifier = Mo
     val bmp = remember(level) { BubbleSettings.loadMascot(ctx, level) }
     if (bmp != null) Image(bitmap = bmp.asImageBitmap(), contentDescription = description, modifier = modifier)
     else Box(modifier)
+}
+
+@Composable
+private fun Monocle(size: Int, reading: Boolean = false) {
+    val angle = if (reading && android.animation.ValueAnimator.areAnimatorsEnabled()) {
+        val turn = rememberInfiniteTransition(label = "Inspect")
+        val rotation by turn.animateFloat(0f, 360f,
+            infiniteRepeatable(tween(2300, easing = LinearEasing)), label = "Lens sweep")
+        rotation
+    } else 230f
+    Box(Modifier.size(size.dp), contentAlignment = Alignment.Center) {
+        Canvas(Modifier.fillMaxSize()) {
+            val r = this.size.minDimension / 2
+            drawCircle(Brush.radialGradient(listOf(Plum.copy(alpha = .5f), Color.Transparent)))
+            drawCircle(Lavender.copy(alpha = .26f), r - 2.dp.toPx(), style = Stroke(1.dp.toPx()))
+            val inset = 2.dp.toPx()
+            drawArc(Brush.sweepGradient(listOf(Lavender, Mint, Plum, Lavender)), angle, 114f, false,
+                Offset(inset, inset), androidx.compose.ui.geometry.Size(2*(r-inset), 2*(r-inset)),
+                style = Stroke(2.dp.toPx(), cap = StrokeCap.Round))
+        }
+        MascotImage(10, "ClariFi monocle", Modifier.fillMaxSize(.78f))
+    }
+}
+
+@Composable
+private fun FindingRow(name: String, finding: Finding, color: Color, samples: List<Sample> = emptyList()) {
+    var open by remember(finding, samples) { mutableStateOf(true) }
+    Column(Modifier.fillMaxWidth().animateContentSize()) {
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+            .clickable(role = Role.Button, onClickLabel = if (open) "Collapse" else "Expand") { open = !open }
+            .heightIn(min = 56.dp).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(name, color = color, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(4.dp))
+                Text(finding.title, color = Light, fontSize = 20.sp, lineHeight = 25.sp,
+                    fontWeight = FontWeight.SemiBold, letterSpacing = (-.4).sp)
+            }
+            Text(if (open) "−" else "+", color = color, fontSize = 22.sp, modifier = Modifier.padding(start = 8.dp))
+        }
+        if (open) {
+            Text(finding.detail, color = Muted, fontSize = 14.sp, lineHeight = 20.sp)
+            if (samples.size > 1) {
+                Spacer(Modifier.height(10.dp))
+                samples.forEach { sample ->
+                    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(sample.position, fontSize = 13.sp, color = Lavender, modifier = Modifier.weight(1f))
+                        Text(sample.signal.label, fontSize = 13.sp, color = if (sample.signal == Sample.Signal.HIGH)
+                            Color(0xFFFFD68C) else Light, textAlign = TextAlign.End, modifier = Modifier.weight(2f))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MediaCard(media: MediaEvidence, origin: String) {
+    GlassPanel {
+        Text("Evidence  /  $origin", color = Lavender, fontSize = 14.sp, fontWeight = FontWeight.Medium,
+            modifier = Modifier.semantics { heading(); liveRegion = LiveRegionMode.Polite })
+        Spacer(Modifier.height(10.dp))
+        FindingRow("Content Credentials", media.credentials, Mint)
+        HorizontalDivider(Modifier.padding(vertical = 16.dp), color = Lavender.copy(alpha = .2f))
+        FindingRow("Visual analysis  ·  Experimental", media.pixels, Lavender, media.samples)
+    }
 }
