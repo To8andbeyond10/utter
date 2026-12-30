@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Android beta | ClariFi</title>
+<meta name="description" content="Join the ClariFi Android closed test. On-device checks, a 14-day opt-in, and private feedback.">
+<link rel="icon" type="image/png" href="/favicon-32.png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root {
+  color-scheme: dark;
+  --bg: #07080E; --surface: #0E1019; --raised: #161927; --line: #262B3D;
+  --text: #F3F1FA; --muted: #A9B0C4;
+  --accent: #A78BFA; --action: #8F7BF2; --on-action: #0A0618;
+  --danger: #F2867E;
+  --font: "Schibsted Grotesk", "Segoe UI", system-ui, sans-serif;
+}
+*, *::before, *::after { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--font); font-size: 17px; line-height: 1.55; }
+main { max-width: 680px; margin: 0 auto; padding: 48px 22px 80px; }
+.brand { display: inline-flex; align-items: center; gap: 10px; color: var(--text); text-decoration: none; font-weight: 800; font-size: 19px; letter-spacing: -0.01em; }
+.brand img { border-radius: 50%; }
+h1 { font-size: 40px; letter-spacing: -0.03em; line-height: 1.05; margin: 24px 0 12px; }
+h2 { font-size: 22px; letter-spacing: -0.015em; margin: 36px 0 8px; }
+p, li { color: var(--muted); }
+a { color: var(--accent); }
+.steps { padding-left: 20px; }
+.steps li { margin: 0 0 8px; }
+.links { display: grid; gap: 10px; margin: 16px 0 0; }
+.placeholder { padding: 12px 14px; border: 1px dashed var(--line); border-radius: 12px; background: var(--surface); color: var(--muted); font-size: 15px; }
+.placeholder code { color: var(--text); font-size: 13px; }
+form { margin-top: 12px; padding: 20px; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; }
+label { display: block; font-weight: 600; font-size: 14px; margin: 14px 0 6px; }
+label:first-of-type { margin-top: 0; }
+input[type="text"], input[type="email"], select {
+  width: 100%; font: inherit; font-size: 16px; padding: 12px 14px;
+  border: 1.5px solid var(--line); border-radius: 12px; background: var(--bg); color: var(--text);
+}
+.check { display: flex; gap: 10px; align-items: flex-start; margin-top: 16px; color: var(--muted); font-weight: 500; }
+.check input { margin-top: 4px; }
+.btn { display: inline-flex; align-items: center; justify-content: center; font: inherit; font-weight: 700; font-size: 16px; border: 0; border-radius: 999px; padding: 13px 22px; background: var(--action); color: var(--on-action); cursor: pointer; margin-top: 18px; }
+.btn[disabled] { opacity: .6; cursor: progress; }
+.trap { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
+.form-status { margin: 12px 0 0; font-size: 15px; min-height: 1.4em; color: var(--muted); }
+.form-status.ok { color: var(--accent); font-weight: 600; }
+.form-status.err { color: var(--danger); }
+.fine { font-size: 13px; margin: 12px 0 0; }
+.site-foot { margin-top: 48px; padding-top: 20px; border-top: 1px solid var(--line); font-size: 14px; color: var(--muted); display: flex; justify-content: space-between; gap: 12px; }
+.site-foot a { color: var(--muted); }
+</style>
+</head>
+<body>
+<main>
+  <a class="brand" href="/"><img src="/favicon-32.png" width="26" height="26" alt="">ClariFi</a>
+  <h1>Join the Android beta</h1>
+  <p>ClariFi for Android is a closed Google Play test. The app checks a photo, a video, a caption or one screen frame on your phone and shows the evidence. It does not prove that a post is real or AI-made.</p>
+
+  <h2>What testers do</h2>
+  <ol class="steps">
+    <li>Use an Android phone.</li>
+    <li>Stay opted in to the closed test for 14 days.</li>
+    <li>Try ClariFi a few times: pick a file, paste a caption, and use the floating button if you want.</li>
+    <li>Send private feedback. There is no public review requirement for this closed test.</li>
+  </ol>
+
+  <h2>Test links</h2>
+  <p>The Google Group and Play opt-in links appear here once the closed track is live. Until then, sign up below and we will email them.</p>
+  <div class="links">
+    <div class="placeholder" id="group-link">
+      Google Group: the join link will be posted here.
+    </div>
+    <div class="placeholder" id="play-link">
+      Play opt-in: the closed-test link will be posted here.
+    </div>
+  </div>
+
+  <h2>Sign up</h2>
+  <p>Leave your details and we will email the group and opt-in links when the track is ready.</p>
+  <form id="beta-form" data-endpoint="/api/waitlist" novalidate>
+    <label for="firstName">First name</label>
+    <input id="firstName" name="firstName" type="text" autocomplete="given-name" required maxlength="80">
+
+    <label for="email">Email</label>
+    <input id="email" name="email" type="email" autocomplete="email" required placeholder="you@example.com">
+
+    <label for="hasAndroid">Do you have an Android phone?</label>
+    <select id="hasAndroid" name="hasAndroid" required>
+      <option value="">Choose one</option>
+      <option value="yes">Yes</option>
+      <option value="no">No</option>
+    </select>
+
+    <label class="check">
+      <input id="stayOptedIn" name="stayOptedIn" type="checkbox" required>
+      <span>I agree to stay opted in to the closed test for 14 days if I join.</span>
+    </label>
+
+    <div class="trap" aria-hidden="true"><label for="company">Company</label><input id="company" name="company" tabindex="-1" autocomplete="off"></div>
+    <button class="btn" type="submit">Join the Android beta</button>
+    <p class="form-status" id="form-status" role="status" aria-live="polite"></p>
+    <p class="fine">We use this only to run the closed test. <a href="/privacy">Privacy</a></p>
+  </form>
+
+  <footer class="site-foot">
+    <span>&copy; 2026 ClariFi</span>
+    <a href="/privacy">Privacy</a>
+  </footer>
+</main>
+<script>
+// FILL IN before sharing the closed test:
+// 1. GOOGLE_GROUP_URL — the Google Group join link testers must use
+// 2. PLAY_OPT_IN_URL — the Play Console closed-test opt-in URL
+var GOOGLE_GROUP_URL = '';
+var PLAY_OPT_IN_URL = '';
+
+(function () {
+  function fill(id, url, label) {
+    var el = document.getElementById(id);
+    if (!url) return;
+    el.className = '';
+    el.innerHTML = label + ': <a href="' + url.replace(/"/g, '') + '">' + url.replace(/</g, '') + '</a>';
+  }
+  fill('group-link', GOOGLE_GROUP_URL, 'Google Group');
+  fill('play-link', PLAY_OPT_IN_URL, 'Play opt-in');
+
+  var form = document.getElementById('beta-form');
+  var status = document.getElementById('form-status');
+  form.addEventListener('submit', function (e) {
+    e.preventDefault();
+    status.className = 'form-status';
+    var firstName = form.firstName.value.trim();
+    var email = form.email.value.trim();
+    var hasAndroid = form.hasAndroid.value;
+    if (!firstName) {
+      status.className = 'form-status err';
+      status.textContent = 'Enter your first name.';
+      form.firstName.focus();
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) {
+      status.className = 'form-status err';
+      status.textContent = 'Enter a valid email address, like you@example.com.';
+      form.email.focus();
+      return;
+    }
+    if (hasAndroid !== 'yes' && hasAndroid !== 'no') {
+      status.className = 'form-status err';
+      status.textContent = 'Say whether you have an Android phone.';
+      form.hasAndroid.focus();
+      return;
+    }
+    if (!form.stayOptedIn.checked) {
+      status.className = 'form-status err';
+      status.textContent = 'Please agree to stay opted in for 14 days.';
+      form.stayOptedIn.focus();
+      return;
+    }
+    var btn = form.querySelector('button[type="submit"]');
+    btn.disabled = true;
+    btn.textContent = 'Joining...';
+    fetch(form.dataset.endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        source: 'android-beta',
+        tag: 'android-beta',
+        firstName: firstName,
+        email: email,
+        hasAndroid: hasAndroid === 'yes',
+        stayOptedIn14Days: true,
+        company: form.company.value
+      })
+    }).then(function (r) {
+      if (!r.ok) throw new Error(String(r.status));
+      form.reset();
+      status.className = 'form-status ok';
+      status.textContent = "You're on the Android beta list. We'll email the test links when the track is ready.";
+    }).catch(function () {
+      status.className = 'form-status err';
+      status.textContent = "Couldn't save your spot. Check your connection and try again.";
+    }).finally(function () {
+      btn.disabled = false;
+      btn.textContent = 'Join the Android beta';
+    });
+  });
+})();
+</script>
+</body>
+</html>

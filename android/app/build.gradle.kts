@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -12,6 +14,26 @@ val prepareInspection by tasks.registering(Exec::class) {
     commandLine("python3", script.absolutePath)
 }
 tasks.named("preBuild") { dependsOn(prepareInspection) }
+
+// Release signing: environment variables win, then untracked android/keystore.properties.
+// Never commit a real keystore or passwords. See android/PLAY_RELEASE.md.
+val keystoreProperties = Properties()
+val keystorePropertiesFile = rootProject.file("keystore.properties")
+if (keystorePropertiesFile.exists()) {
+    keystorePropertiesFile.inputStream().use { keystoreProperties.load(it) }
+}
+fun signingValue(envName: String, propertyName: String): String? {
+    val fromEnv = System.getenv(envName)?.trim().orEmpty()
+    if (fromEnv.isNotEmpty()) return fromEnv
+    return keystoreProperties.getProperty(propertyName)?.trim()?.takeIf { it.isNotEmpty() }
+}
+val releaseStorePath = signingValue("ANDROID_KEYSTORE_PATH", "storeFile")
+val releaseStorePassword = signingValue("ANDROID_KEYSTORE_PASSWORD", "storePassword")
+val releaseKeyAlias = signingValue("ANDROID_KEY_ALIAS", "keyAlias")
+val releaseKeyPassword = signingValue("ANDROID_KEY_PASSWORD", "keyPassword")
+val releaseSigningReady = listOf(
+    releaseStorePath, releaseStorePassword, releaseKeyAlias, releaseKeyPassword
+).all { !it.isNullOrBlank() }
 
 android {
     namespace = "com.clarifi.mobile"
@@ -32,6 +54,28 @@ android {
         keyAlias = "androiddebugkey"
         keyPassword = "android"
     }
+    signingConfigs {
+        create("release") {
+            if (releaseSigningReady) {
+                val store = file(releaseStorePath!!)
+                storeFile = if (store.isAbsolute) store else rootProject.file(releaseStorePath)
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
+        }
+    }
+    buildTypes {
+        release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
+            signingConfig = signingConfigs.getByName("release")
+        }
+    }
     buildFeatures { compose = true }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -42,7 +86,10 @@ android {
     sourceSets.getByName("main").assets.srcDirs("../../brand")
     sourceSets.getByName("main").assets.srcDir(inspection.map { it.dir("assets") })
     androidResources { noCompress += "onnx" }
-    packaging { resources { excludes += "/META-INF/{AL2.0,LGPL2.1}" } }
+    packaging {
+        resources { excludes += "/META-INF/{AL2.0,LGPL2.1}" }
+        jniLibs { useLegacyPackaging = false }
+    }
 }
 
 dependencies {
@@ -78,4 +125,29 @@ val probeModel by tasks.registering(Exec::class) {
 tasks.withType<Test>().configureEach {
     dependsOn(probeModel)
     testLogging { events("passed", "failed", "skipped") }
+}
+
+val requireReleaseSigning by tasks.registering {
+    doLast {
+        if (!releaseSigningReady) {
+            throw GradleException(
+                "Release signing is not configured. Set ANDROID_KEYSTORE_PATH, " +
+                    "ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS and ANDROID_KEY_PASSWORD, " +
+                    "or create android/keystore.properties. See android/PLAY_RELEASE.md."
+            )
+        }
+        val store = file(releaseStorePath!!)
+        val resolved = if (store.isAbsolute) store else rootProject.file(releaseStorePath)
+        if (!resolved.isFile) {
+            throw GradleException("Release keystore not found at ${resolved.absolutePath}")
+        }
+    }
+}
+tasks.configureEach {
+    if (name == "bundleRelease" || name == "assembleRelease" ||
+        name == "minifyReleaseWithR8" || name == "packageReleaseBundle" ||
+        name == "packageRelease"
+    ) {
+        dependsOn(requireReleaseSigning)
+    }
 }
