@@ -34,22 +34,54 @@ export default async function handler(req, res) {
     return res.status(400).json({ error: 'invalid_email' });
   }
 
-  const record = {
-    email,
-    audience: AUDIENCES.has(body.audience) ? body.audience : 'me',
-    device: DEVICES.has(body.device) ? body.device : 'both',
-    investigatorPrice: PRICES.has(body.price) ? Number(body.price) : null,
-    joinedAt: new Date().toISOString()
-  };
+  const androidBeta = body.source === 'android-beta' || body.tag === 'android-beta';
+  let record;
+  let blobPath;
+  const key = createHash('sha256').update(email).digest('hex');
+
+  if (androidBeta) {
+    const firstName = typeof body.firstName === 'string' ? body.firstName.trim() : '';
+    if (!firstName || firstName.length > 80) {
+      return res.status(400).json({ error: 'invalid_first_name' });
+    }
+    const hasAndroid = body.hasAndroid === true || body.hasAndroid === 'yes' || body.hasAndroid === 'true';
+    const noAndroid = body.hasAndroid === false || body.hasAndroid === 'no' || body.hasAndroid === 'false';
+    if (!hasAndroid && !noAndroid) {
+      return res.status(400).json({ error: 'invalid_has_android' });
+    }
+    const stayOptedIn = body.stayOptedIn14Days === true || body.stayOptedIn14Days === 'true' ||
+      body.stayOptedIn14Days === 'yes' || body.stayOptedIn14Days === 'on';
+    if (!stayOptedIn) {
+      return res.status(400).json({ error: 'opt_in_required' });
+    }
+    record = {
+      email,
+      firstName,
+      hasAndroid,
+      stayOptedIn14Days: true,
+      tag: 'android-beta',
+      source: 'android-beta',
+      joinedAt: new Date().toISOString()
+    };
+    blobPath = `waitlist/android-beta/${key}.json`;
+  } else {
+    record = {
+      email,
+      audience: AUDIENCES.has(body.audience) ? body.audience : 'me',
+      device: DEVICES.has(body.device) ? body.device : 'both',
+      investigatorPrice: PRICES.has(body.price) ? Number(body.price) : null,
+      joinedAt: new Date().toISOString()
+    };
+    blobPath = `waitlist/${key}.json`;
+  }
 
   if (!process.env.BLOB_READ_WRITE_TOKEN) {
     console.error('waitlist: BLOB_READ_WRITE_TOKEN is not set');
     return res.status(503).json({ error: 'storage_not_configured' });
   }
 
-  const key = createHash('sha256').update(email).digest('hex');
   try {
-    await put(`waitlist/${key}.json`, JSON.stringify(record), {
+    await put(blobPath, JSON.stringify(record), {
       access: 'private',
       contentType: 'application/json',
       addRandomSuffix: false,

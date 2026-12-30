@@ -1,0 +1,125 @@
+name: ClariFi Android release AAB
+on:
+  workflow_dispatch:
+jobs:
+  signed-release-aab:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools'
+      - name: Install Android SDK 36
+        run: sdkmanager "platforms;android-36" "build-tools;35.0.0"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
+      - name: Decode upload keystore
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          missing=0
+          for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+            if [ -z "${!name}" ]; then
+              echo "Missing repository secret: $name"
+              missing=1
+            fi
+          done
+          if [ "$missing" -ne 0 ]; then
+            echo "Add the four upload-key secrets listed in android/PLAY_RELEASE.md, then re-run this workflow."
+            exit 1
+          fi
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/clarifi-upload.jks"
+          test -s "$RUNNER_TEMP/clarifi-upload.jks"
+      - name: Test detector
+        working-directory: android
+        run: gradle --no-daemon testDebugUnitTest
+      - name: Build signed release AAB
+        working-directory: android
+        env:
+          ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/clarifi-upload.jks
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: gradle --no-daemon bundleRelease
+      - name: Inspect release bundle
+        working-directory: android
+        run: |
+          set -euo pipefail
+          AAB=app/build/outputs/bundle/release/app-release.aab
+          test -f "$AAB"
+          ls -lh "$AAB"
+          echo "AAB bytes: $(wc -c < "$AAB")"
+          jarsigner -verify "$AAB"
+          MERGED=$(find app/build/intermediates -name AndroidManifest.xml | grep -E 'release' | head -n 1 || true)
+          if [ -n "$MERGED" ]; then
+            echo "Merged manifest: $MERGED"
+            grep -E 'uses-permission|foregroundServiceType|PROPERTY_SPECIAL_USE' "$MERGED" || true
+            if grep -q 'android.permission.INTERNET' "$MERGED"; then
+              echo "INTERNET permission is present in the merged release manifest"
+              exit 1
+            fi
+          fi
+          python3 - "$AAB" <<'PY'
+          import struct, sys, zipfile, tempfile, pathlib
+          aab = sys.argv[1]
+          unaligned = []
+          found = 0
+          with zipfile.ZipFile(aab) as zf, tempfile.TemporaryDirectory() as tmp:
+              for name in zf.namelist():
+                  if not name.endswith(".so"):
+                      continue
+                  found += 1
+                  data = zf.read(name)
+                  if data[:4] != b"\x7fELF":
+                      print(f"{name}: not ELF")
+                      continue
+                  ei_class = data[4]
+                  endian = "<" if data[5] == 1 else ">"
+                  if ei_class == 2:
+                      e_phoff = struct.unpack_from(endian + "Q", data, 32)[0]
+                      e_phentsize = struct.unpack_from(endian + "H", data, 54)[0]
+                      e_phnum = struct.unpack_from(endian + "H", data, 56)[0]
+                      aligns = []
+                      for i in range(e_phnum):
+                          off = e_phoff + i * e_phentsize
+                          p_type = struct.unpack_from(endian + "I", data, off)[0]
+                          if p_type == 1:
+                              p_align = struct.unpack_from(endian + "Q", data, off + 48)[0]
+                              aligns.append(p_align)
+                  else:
+                      e_phoff = struct.unpack_from(endian + "I", data, 28)[0]
+                      e_phentsize = struct.unpack_from(endian + "H", data, 42)[0]
+                      e_phnum = struct.unpack_from(endian + "H", data, 44)[0]
+                      aligns = []
+                      for i in range(e_phnum):
+                          off = e_phoff + i * e_phentsize
+                          p_type = struct.unpack_from(endian + "I", data, off)[0]
+                          if p_type == 1:
+                              p_align = struct.unpack_from(endian + "I", data, off + 28)[0]
+                              aligns.append(p_align)
+                  status = "ALIGNED" if aligns and all(a >= 16384 for a in aligns) else "UNALIGNED"
+                  print(f"{status} {name} LOAD p_align={aligns}")
+                  if status != "ALIGNED" and ("arm64-v8a" in name or "x86_64" in name):
+                      unaligned.append(name)
+          print(f"native libraries: {found}")
+          if unaligned:
+              print("16 KB UNALIGNED 64-bit libraries:")
+              for name in unaligned:
+                  print(" ", name)
+              sys.exit(1)
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: clarifi-release-aab
+          path: android/app/build/outputs/bundle/release/app-release.aab

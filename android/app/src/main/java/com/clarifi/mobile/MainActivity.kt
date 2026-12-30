@@ -285,6 +285,21 @@ private fun ClariFiHome(
             Spacer(Modifier.height(20.dp))
             Text("On-device checks  ·  No upload or scan history", color = Muted,
                 fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+            val context = LocalContext.current
+            Text("Privacy policy", color = Lavender, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 4.dp)
+                    .clickable(role = Role.Button, onClickLabel = "Open privacy policy") {
+                        try {
+                            context.startActivity(Intent(Intent.ACTION_VIEW,
+                                Uri.parse("https://getclarifi.vercel.app/privacy")))
+                        } catch (_: Exception) {
+                            android.widget.Toast.makeText(context,
+                                "Open https://getclarifi.vercel.app/privacy in a browser.",
+                                android.widget.Toast.LENGTH_LONG).show()
+                        }
+                    }
+                    .semantics { contentDescription = "Privacy policy" })
         }
     }
 }

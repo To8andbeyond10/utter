@@ -29,6 +29,8 @@ The test task includes a desktop ONNX runtime probe that executes the bundled gr
 
 The repository workflow keeps the original artifact name. Extract app-debug.apk from the successful build of the desired commit. The shared public debug key is for testing only. Use a private signing identity for release.
 
+Signed Play builds use `bundleRelease`. Configure `android/keystore.properties` or the `ANDROID_KEYSTORE_*` environment variables. The manual GitHub Actions workflow **ClariFi Android release AAB** builds a signed bundle from repository secrets. See [`PLAY_RELEASE.md`](PLAY_RELEASE.md) for the keytool command, secrets, store listing draft and closed-test checklist.
+
 ## Phone acceptance before release
 
 1. Check a local photo, an original file with known signed provenance, an altered copy, a screenshot and a file with no credentials. Compare the original against a reference C2PA reader. Test in airplane mode.
